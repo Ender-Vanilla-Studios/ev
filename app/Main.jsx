@@ -1,7 +1,6 @@
 'use client';
 import Header from "./menu/Header.jsx";
 import Footer from "./menu/Footer.jsx";
-import Script from "next/script";
 import Link from "next/link";
 import React from "react";
 
