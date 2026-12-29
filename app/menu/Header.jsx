@@ -26,12 +26,11 @@ function Header() {
                 <ul className="header-ul">
                     <nav>
                         <Link href="/">Главная</Link>
-                        <a href="shop.ender-vanilla.cc">Донат</a>
+                        <a href="https://ender-vanilla.cc" target="_blank" rel="noopener noreferrer">Донат</a>
                         <Link href="ip">IP</Link>
                         <a href="r?url=https://drive.google.com/drive/folders/1nTKLR3do6z_DYg_5rWkd58MGcfDddAiK?usp=sharing" target="_blank">Карта ОФФ</a>
                         <Link href="wiki">WIKI</Link>
                         <Link href="rules">Правила</Link>
-                        <a href="minecraft://?addExternalServer=Ender Vanilla|be.ender-vanilla.cc:25989" target="_blank">+Сервер</a>
                     </nav>
                 </ul></div>
         </header>
