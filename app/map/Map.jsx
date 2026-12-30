@@ -12,8 +12,11 @@ export default function MapViewer() {
     const [cursorCoords, setCursorCoords] = useState(null);
     const [selectedMarker, setSelectedMarker] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [loadedCount, setLoadedCount] = useState(0);
 
     const containerRef = useRef(null);
+    const canvasRef = useRef(null);
+    const imageCacheRef = useRef(new Map());
     const tileSize = 1024;
 
     // Загружаем конфиг миров и тайлов из манифеста
@@ -32,30 +35,28 @@ export default function MapViewer() {
             });
     }, []);
 
-    const currentWorld = worlds.find(w => w.id === currentWorldId) || worlds[0] || { name: "", markers: [], tiles: [] };
+    const currentWorld = useMemo(() => {
+        return worlds.find(w => w.id === currentWorldId) || worlds[0] || { name: "", markers: [], tiles: [] };
+    }, [worlds, currentWorldId]);
 
     // Вычисляем границы мира на основе реальных координат x и z тайлов (каждый тайл 1024х1024 блоков)
-    const { minX, minZ, mapWidth, mapHeight, spawnLeft, spawnTop } = useMemo(() => {
+    const { minX, minZ, spawnLeft, spawnTop } = useMemo(() => {
         const tiles = currentWorld.tiles || [];
         if (tiles.length === 0) {
-            return { minX: -10000, minZ: -10000, mapWidth: 20480, mapHeight: 20480, spawnLeft: 10000, spawnTop: 10000 };
+            return { minX: -10000, minZ: -10000, spawnLeft: 10000, spawnTop: 10000 };
         }
 
         const xs = tiles.map(t => t.x);
         const zs = tiles.map(t => t.z);
         const minX = Math.min(...xs);
         const minZ = Math.min(...zs);
-        const maxX = Math.max(...xs);
-        const maxZ = Math.max(...zs);
 
-        const mapWidth = (maxX - minX) + tileSize;
-        const mapHeight = (maxZ - minZ) + tileSize;
-
-        // Позиция Спавна (0, 0) в пикселях от верхнего левого угла карты
-        const spawnLeft = 0 - minX;
-        const spawnTop = 0 - minZ;
-
-        return { minX, minZ, mapWidth, mapHeight, spawnLeft, spawnTop };
+        return {
+            minX,
+            minZ,
+            spawnLeft: 0 - minX,
+            spawnTop: 0 - minZ
+        };
     }, [currentWorld]);
 
     const resetToSpawn = useCallback(() => {
@@ -69,10 +70,105 @@ export default function MapViewer() {
         });
     }, [spawnLeft, spawnTop]);
 
-    // Центрируем на спавне (0, 0) при загрузке или смене мира
+    // Центрируем на спавне (0, 0) при смене мира
     useEffect(() => {
         resetToSpawn();
     }, [currentWorldId, resetToSpawn]);
+
+    // Предзагрузка изображений тайлов для текущего мира
+    useEffect(() => {
+        const tiles = currentWorld.tiles || [];
+        let isCancelled = false;
+
+        tiles.forEach(tile => {
+            const src = `/img/map/${currentWorldId}/${tile.filename}`;
+            if (!imageCacheRef.current.has(src)) {
+                const img = new Image();
+                img.src = src;
+                img.onload = () => {
+                    if (!isCancelled) {
+                        setLoadedCount(c => c + 1);
+                    }
+                };
+                imageCacheRef.current.set(src, img);
+            }
+        });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [currentWorld, currentWorldId]);
+
+    // Функция отрисовки Canvas с точным округлением до экранных пикселей (убирает швы без наложений)
+    const drawCanvas = useCallback(() => {
+        const canvas = canvasRef.current;
+        const container = containerRef.current;
+        if (!canvas || !container) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+
+        if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Очищаем фон
+        ctx.fillStyle = '#0b0614';
+        ctx.fillRect(0, 0, width, height);
+
+        // Отключаем размытие при приближении для чёткости пикселей майнкрафта
+        ctx.imageSmoothingEnabled = view.scale < 1.25;
+
+        const tiles = currentWorld.tiles || [];
+        for (let i = 0; i < tiles.length; i++) {
+            const tile = tiles[i];
+            const tileLeft = tile.x - minX;
+            const tileTop = tile.z - minZ;
+
+            // Экранные координаты углов тайла (соседние тайлы сходятся в одном целом пикселе -> 0 швов и 0 наложений)
+            const sx = Math.round(view.x + tileLeft * view.scale);
+            const sy = Math.round(view.y + tileTop * view.scale);
+            const ex = Math.round(view.x + (tileLeft + tileSize) * view.scale);
+            const ey = Math.round(view.y + (tileTop + tileSize) * view.scale);
+
+            // Viewport culling: не рисуем тайлы за пределами экрана
+            if (ex < 0 || sx > width || ey < 0 || sy > height) {
+                continue;
+            }
+
+            const src = `/img/map/${currentWorldId}/${tile.filename}`;
+            const img = imageCacheRef.current.get(src);
+            if (img && img.complete && img.naturalWidth > 0) {
+                ctx.drawImage(img, sx, sy, ex - sx, ey - sy);
+            }
+        }
+
+        ctx.restore();
+    }, [currentWorld, currentWorldId, minX, minZ, view, loadedCount]);
+
+    // Перерисовываем при изменении view, мира или загрузке новых тайлов
+    useEffect(() => {
+        const raf = requestAnimationFrame(drawCanvas);
+        return () => cancelAnimationFrame(raf);
+    }, [drawCanvas]);
+
+    // Отслеживаем изменение размера окна/контейнера
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container) return;
+
+        const observer = new ResizeObserver(() => {
+            drawCanvas();
+        });
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [drawCanvas]);
 
     // Зум к конкретной точке (курсору или центру экрана)
     const zoomAtPoint = useCallback((factor, clientX, clientY) => {
@@ -83,7 +179,7 @@ export default function MapViewer() {
         const pointY = clientY !== undefined ? clientY - rect.top : rect.height / 2;
 
         setView(prev => {
-            const newScale = Math.min(Math.max(prev.scale * factor, 0.03), 8);
+            const newScale = Math.min(Math.max(prev.scale * factor, 0.03), 10);
             const ratio = newScale / prev.scale;
             return {
                 scale: newScale,
@@ -121,7 +217,6 @@ export default function MapViewer() {
             const rect = container.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
-            // Пересчет экранных координат курсора в реальные координаты блоков Minecraft (X, Z)
             const worldX = Math.round((mouseX - view.x) / view.scale + minX);
             const worldZ = Math.round((mouseY - view.y) / view.scale + minZ);
             setCursorCoords({ x: worldX, z: worldZ });
@@ -135,10 +230,7 @@ export default function MapViewer() {
         }));
     };
 
-    const handleMouseUp = () => {
-        setIsDragging(false);
-    };
-
+    const handleMouseUp = () => setIsDragging(false);
     const handleMouseLeave = () => {
         setIsDragging(false);
         setCursorCoords(null);
@@ -150,10 +242,10 @@ export default function MapViewer() {
             
             <main style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', padding: '1rem' }}>
                 
-                {/* Панель управления и выбора мира (MLG v1 стиль) */}
+                {/* Чистый GUI управления без обёртки .mlg-v1 */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '1200px', width: '100%', margin: '0 auto 1rem auto', zIndex: 10, flexWrap: 'wrap', gap: '1rem' }}>
-                    <div className="mlg-v1" style={{ margin: 0, padding: '0.75rem 1.5rem', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Карта мира</h2>
+                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: 700 }}>Карта мира</h2>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             {worlds.map(w => (
                                 <button
@@ -161,7 +253,7 @@ export default function MapViewer() {
                                     className="mlg-v1-button"
                                     onClick={() => { setCurrentWorldId(w.id); setSelectedMarker(null); }}
                                     style={{
-                                        padding: '0.4rem 0.8rem',
+                                        padding: '0.45rem 0.9rem',
                                         fontSize: '0.85rem',
                                         background: currentWorldId === w.id ? 'rgba(255, 255, 255, 0.25)' : undefined,
                                         borderColor: currentWorldId === w.id ? 'rgba(255, 255, 255, 0.4)' : undefined
@@ -173,15 +265,14 @@ export default function MapViewer() {
                         </div>
                     </div>
 
-                    {/* Кнопки зума к центру экрана */}
-                    <div className="mlg-v1" style={{ margin: 0, padding: '0.75rem 1rem', display: 'flex', gap: '0.5rem' }}>
-                        <button className="mlg-v1-button" onClick={() => zoomAtPoint(1.3)} style={{ padding: '0.4rem 0.8rem' }}>+</button>
-                        <button className="mlg-v1-button" onClick={resetToSpawn} style={{ padding: '0.4rem 0.8rem' }}>На спавн</button>
-                        <button className="mlg-v1-button" onClick={() => zoomAtPoint(1 / 1.3)} style={{ padding: '0.4rem 0.8rem' }}>-</button>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <button className="mlg-v1-button" onClick={() => zoomAtPoint(1.3)} style={{ padding: '0.45rem 0.9rem' }}>+</button>
+                        <button className="mlg-v1-button" onClick={resetToSpawn} style={{ padding: '0.45rem 0.9rem' }}>На спавн</button>
+                        <button className="mlg-v1-button" onClick={() => zoomAtPoint(1 / 1.3)} style={{ padding: '0.45rem 0.9rem' }}>-</button>
                     </div>
                 </div>
 
-                {/* Холст карты */}
+                {/* Холст карты (HTML5 Canvas + поверх маркеры и HUD) */}
                 <div 
                     ref={containerRef}
                     onMouseDown={handleMouseDown}
@@ -199,52 +290,25 @@ export default function MapViewer() {
                         borderRadius: '1.75rem',
                         border: '1px solid rgba(255, 255, 255, 0.15)',
                         background: '#0b0614',
-                        backdropFilter: 'blur(12px)',
                         cursor: isDragging ? 'grabbing' : 'grab',
                         boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
                         userSelect: 'none'
                     }}
                 >
-                    <div 
+                    <canvas
+                        ref={canvasRef}
                         style={{
-                            position: 'absolute',
-                            top: '0px',
-                            left: '0px',
-                            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-                            transformOrigin: '0 0',
-                            width: `${mapWidth}px`,
-                            height: `${mapHeight}px`
+                            width: '100%',
+                            height: '100%',
+                            display: 'block'
                         }}
-                    >
-                        {/* Рендеринг PNG-тайлов строго стык в стык без наложения (1024x1024) */}
-                        {currentWorld.tiles && currentWorld.tiles.map((tile, idx) => {
-                            const tileLeft = tile.x - minX;
-                            const tileTop = tile.z - minZ;
+                    />
 
-                            return (
-                                <img
-                                    key={idx}
-                                    src={`/img/map/${currentWorldId}/${tile.filename}`}
-                                    alt={tile.filename}
-                                    draggable={false}
-                                    style={{
-                                        position: 'absolute',
-                                        left: `${tileLeft}px`,
-                                        top: `${tileTop}px`,
-                                        width: `${tileSize}px`,
-                                        height: `${tileSize}px`,
-                                        display: 'block',
-                                        imageRendering: view.scale > 1.5 ? 'pixelated' : 'auto'
-                                    }}
-                                    onError={(e) => { e.target.style.display = 'none'; }}
-                                />
-                            );
-                        })}
-
-                        {/* Интерактивные маркеры (сохраняют читаемый размер при любом зуме) */}
+                    {/* Слой интерактивных маркеров поверх Canvas */}
+                    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
                         {currentWorld.markers && currentWorld.markers.map(m => {
-                            const markerLeft = m.x - minX;
-                            const markerTop = m.z - minZ;
+                            const screenX = view.x + (m.x - minX) * view.scale;
+                            const screenY = view.y + (m.z - minZ) * view.scale;
 
                             return (
                                 <div 
@@ -252,8 +316,8 @@ export default function MapViewer() {
                                     onClick={(e) => { e.stopPropagation(); setSelectedMarker(m); }}
                                     style={{
                                         position: 'absolute',
-                                        left: `${markerLeft}px`,
-                                        top: `${markerTop}px`,
+                                        left: `${screenX}px`,
+                                        top: `${screenY}px`,
                                         background: 'linear-gradient(135deg, #9311bc, #531ca5)',
                                         color: '#fff',
                                         padding: '6px 14px',
@@ -261,11 +325,12 @@ export default function MapViewer() {
                                         fontSize: '0.85rem',
                                         fontWeight: 700,
                                         cursor: 'pointer',
+                                        pointerEvents: 'auto',
                                         boxShadow: '0 6px 20px rgba(0,0,0,0.6)',
                                         border: '2px solid rgba(255,255,255,0.5)',
                                         zIndex: 30,
                                         whiteSpace: 'nowrap',
-                                        transform: `translate(-50%, -50%) scale(${1 / view.scale})`
+                                        transform: 'translate(-50%, -50%)'
                                     }}
                                 >
                                     📍 {m.name}
