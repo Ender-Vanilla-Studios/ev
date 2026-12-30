@@ -28,7 +28,6 @@ function Header() {
                         <Link href="/">Главная</Link>
                         <a href="https://shop.ender-vanilla.cc" target="_blank" rel="noopener noreferrer">Донат</a>
                         <Link href="ip">IP</Link>
-                        <a href="r?url=https://drive.google.com/drive/folders/1nTKLR3do6z_DYg_5rWkd58MGcfDddAiK?usp=sharing" target="_blank">Карта ОФФ</a>
                         <Link href="/map">Карта</Link>
                         <Link href="/wiki">WIKI</Link>
                         <Link href="/rules">Правила</Link>
