@@ -9,17 +9,7 @@ export const metadata = {
     icons: {
         icon: '/img/logo/ev.webp',
     },
-    keywords: `
-    minecraft, minecraft server, ender vanilla, vanilla server, без вайпов, ролевой сервер, minecraft roleplay,
-    mc rpg, minecraft survival, minecraft pvp, minecraft community, minecraft multiplayer, minecraft economy,
-    minecraft factions, minecraft creative, minecraft hardcore, minecraft adventure, minecraft minigames,
-    minecraft clans, minecraft quests, minecraft exploration, minecraft crafting, minecraft mining, minecraft whitelist,
-    minecraft pve, minecraft ip, minecraft game, minecraft launcher, minecraft vanilla rp, minecraft vanilla gameplay,
-    minecraft vanilla experience, minecraft vanilla mods, minecraft vanilla plugins, minecraft vanilla economy,
-    minecraft vanilla community, minecraft vanilla players, minecraft vanilla updates, minecraft russian servers,
-    minecraft chill server, minecraft social server, minecraft friendly server, minecraft custom server, minecraft build server,
-    minecraft no wipe, minecraft no wipes server, minecraft best servers, minecraft top servers
-  `,
+    keywords: 'minecraft, minecraft server, ender vanilla, ванильный майнкрафт, сервер без вайпов, майнкрафт рп, выживание майнкрафт',
     twitter: {
         card: 'summary_large_image',
         title: 'Ender Vanilla',
@@ -47,8 +37,8 @@ export default function RootLayout({ children }) {
                         "@context": "https://schema.org",
                         "@type": "Organization",
                         "name": "Ender Vanilla",
-                        "url": "https://ender.vanilla.cc",
-                        "logo": "https://ender.vanilla.cc/img/logo/ev.webp",
+                        "url": "https://ender-vanilla.cc",
+                        "logo": "https://ender-vanilla.cc/img/logo/ev.webp",
                         "description": "Без вайповая ламповая ванилла с RP и QoL фичами",
                         "sameAs": [
                             "https://modrinth.com/organization/evs",
