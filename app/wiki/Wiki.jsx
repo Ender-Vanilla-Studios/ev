@@ -1,11 +1,11 @@
 'use client';
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import Footer from "../menu/Footer.jsx";
 import Header from "../menu/Header.jsx";
 
-export default function Wiki() {
+function WikiContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const articleParam = searchParams.get('article');
@@ -192,3 +192,12 @@ export default function Wiki() {
         </>
     );
 }
+
+export default function Wiki() {
+    return (
+        <Suspense fallback={<div>Загрузка...</div>}>
+            <WikiContent />
+        </Suspense>
+    );
+}
+
