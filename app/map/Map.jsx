@@ -353,7 +353,7 @@ export default function MapViewer() {
 
                     <div className="map-zoom-controls">
                         <button className="mlg-v1-button map-btn" onClick={() => zoomAtPoint(1.3)}>+</button>
-                        <button className="mlg-v1-button map-btn" onClick={resetToSpawn}>На спавн</button>
+                        {/*<button className="mlg-v1-button map-btn" onClick={resetToSpawn}>На спавн</button>*/}
                         <button className="mlg-v1-button map-btn" onClick={() => zoomAtPoint(1 / 1.3)}>-</button>
                     </div>
                 </div>
